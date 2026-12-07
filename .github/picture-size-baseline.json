@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "path": "docs/diagrams/addon-logo.png",
+      "sha256": "ecc3e663c6dab5a571f6786ad3d5133d0613cb95d611cee6f3b575ebf1f9b66e",
+      "bytes": 2064523,
+      "reason": "present when the picture-size guard was added; shrink it or record the decision"
+    },
+    {
+      "path": "docs/diagrams/architecture.png",
+      "sha256": "0fe49c2f3acd0416130e43be6460dbfa32ae8f03f740c4875e126fd0379a3556",
+      "bytes": 94818,
+      "reason": "present when the picture-size guard was added; shrink it or record the decision"
+    },
+    {
+      "path": "docs/diagrams/dataflow.png",
+      "sha256": "ff29928614410ed04ac200b121aa06c7d8ea6072846054370e0611757d71e86b",
+      "bytes": 77759,
+      "reason": "present when the picture-size guard was added; shrink it or record the decision"
+    },
+    {
+      "path": "docs/diagrams/dependencies.png",
+      "sha256": "d35fe63a66db5ecd70881d29bb5329b634dd10d33804a5cb3d58ac46477f9847",
+      "bytes": 101222,
+      "reason": "present when the picture-size guard was added; shrink it or record the decision"
+    },
+    {
+      "path": "docs/diagrams/discovery.png",
+      "sha256": "a6f08ab204e2150e20d5ac45a727b83d074abbfcd861148bcee39b7a6ab61031",
+      "bytes": 83297,
+      "reason": "present when the picture-size guard was added; shrink it or record the decision"
+    },
+    {
+      "path": "docs/diagrams/gates.png",
+      "sha256": "a20e3e7e57174a9dd1ca702271a81e2af891a463eebecf803a53abe020099f31",
+      "bytes": 66335,
+      "reason": "present when the picture-size guard was added; shrink it or record the decision"
+    },
+    {
+      "path": "docs/diagrams/security.png",
+      "sha256": "0b2e7799a7be7dc7e933d06db8cde3b74f99ddab1124ac374f478a878b39f4b8",
+      "bytes": 79402,
+      "reason": "present when the picture-size guard was added; shrink it or record the decision"
+    },
+    {
+      "path": "web/images/addon-bg.png",
+      "sha256": "8607ee4a75f2684035f83f2122c4628efebe075f9fa4156d97edb4811b1f990e",
+      "bytes": 2665928,
+      "reason": "present when the picture-size guard was added; shrink it or record the decision"
+    }
+  ]
+}
