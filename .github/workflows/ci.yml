@@ -125,3 +125,10 @@ jobs:
             exit 1
           fi
           echo "All required checks passed."
+
+  picture-size:
+    permissions:
+      contents: read
+    uses: Project-Arrakis/.github/.github/workflows/reusable-picture-size.yml@71b3af404b13649f37f7edbc9c0974ff54bab2cf # PR #14 head, re-pin at the merge commit after it merges
+    with:
+      tools-ref: 71b3af404b13649f37f7edbc9c0974ff54bab2cf
