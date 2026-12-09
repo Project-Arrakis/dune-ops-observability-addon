@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-09
+
 ### Added
 
 - **Releases follow the organization's one release scheme (Requirement 34)** (#172). The manifests (`addon.json`, `package.json`, `package-lock.json`) hold the target `X.Y.Z` and never a stage; the stage (`-beta.N`, `-rc.N`) lives only in the tag, so a final `vX.Y.Z` is the same commit as its last accepted `-rc.N`. `scripts/release-check.mjs` is the tag check, the pre-tag check, the release notes (the dated `## [X.Y.Z] - date` section of this file), the check-run gate and the lookup of the candidate behind a final; `.github/workflows/release.yml` verifies the tag, creates the release as a draft, publishes a candidate as a pre-release that is not Latest, and promotes a candidate's package, checksum and SBOM to the final (never a rebuild) after checking the package against its recorded checksum. See `docs/RELEASING.md`. No tag, release or repository setting is made by this change.
