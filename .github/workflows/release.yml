@@ -1,79 +1,161 @@
 name: Release addon
 
+# The organization's release requirement (Requirement 34). A tag vX.Y.Z[-beta.N|-rc.N] publishes a GitHub release: TAGGING IS PUBLISHING, so the
+# maintainer tags only when the pre-tag check (node scripts/release-check.mjs check --tag TAG --ref SHA --pre-tag, and the check-run gate of
+# docs/RELEASING.md) passed and the candidate is ready. The workflow can also be run by hand for an existing tag (Run workflow on main, the tag as
+# input): it resumes the release and never moves the tag. A tag with the stage alpha is checked and built and never published.
+#   verify   the tag check (shape; addon.json, package.json and package-lock.json hold exactly the tag's X.Y.Z; a dated CHANGELOG section; annotated;
+#            on main; a final tag is the commit of an -rc.N tag) and the check runs of the commit.
+#   release  builds and validates the package. A candidate publishes what it built, as a pre-release that is not Latest. A final PROMOTES the assets of
+#            its -rc.N release (the package checked against its recorded checksum) and never publishes a rebuild; it is Latest.
+#            The release is made as a DRAFT, filled, then published.
 on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "An existing release tag (vX.Y.Z, vX.Y.Z-beta.N or vX.Y.Z-rc.N) to verify and publish or resume"
+        required: true
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
 
 jobs:
-  release:
+  verify:
+    name: verify the tag
+    # a manual run takes its workflow file from the branch it was started on: only main (or the tag itself) is trusted
+    if: github.ref_type == 'tag' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: read
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      stage: ${{ steps.tag.outputs.stage }}
+      version: ${{ steps.tag.outputs.version }}
+      sha: ${{ steps.sha.outputs.sha }}
     steps:
+      - name: the tag name
+        id: tag
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          tag="${INPUT_TAG:-$REF_NAME}"
+          # bash matches the whole string (a second line cannot pass), unlike grep, which matches line by line
+          re='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(alpha|beta|rc)\.[1-9][0-9]*)?$'
+          if ! [[ "$tag" =~ $re ]]; then
+            echo "::error::the tag name is not a release tag (vX.Y.Z, or vX.Y.Z-alpha|beta|rc.N)"
+            exit 1
+          fi
+          stage=final
+          case "$tag" in *-*) stage=${tag#*-}; stage=${stage%%.*} ;; esac
+          version=${tag#v}; version=${version%%-*}
+          { echo "tag=$tag"; echo "stage=$stage"; echo "version=$version"; } >> "$GITHUB_OUTPUT"
+
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
-          # Full history required for the ancestor guard below --
-          # git merge-base --is-ancestor cannot answer "is this tag's
-          # commit reachable from main" from a shallow checkout.
-          fetch-depth: 0
+          ref: refs/tags/${{ steps.tag.outputs.tag }}
+          fetch-depth: 0 # every branch and tag: the commit must be on main, and a final needs the -rc.N tags
+          persist-credentials: false
+
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: "22"
-      - name: Refuse to release a tag whose commit is not an ancestor of main
-        # Prevents a repeat of S-3 (docs/security/SECURITY-ARCHITECTURE-GAP-ANALYSIS.md):
-        # git tag vX.Y.Z && git push --tags succeeding even when the
-        # tagged commit was never merged into main, producing a
-        # published release that doesn't correspond to any real point
-        # in the project's actual history.
+
+      - name: the tag check
+        id: sha
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
         run: |
-          set -euo pipefail
-          # Do not rely on actions/checkout's default fetch behavior
-          # having already populated an up-to-date origin/main ref in
-          # this tag-triggered context (its exact ref-fetching
-          # behavior on a tag push is not something to assume) --
-          # fetch it explicitly so this check has a real, current
-          # target to compare against.
-          git fetch origin main
-          # On a tag push, the checked-out ref IS the tag's commit
-          # (detached HEAD) -- GITHUB_SHA is exactly the commit being
-          # tagged, which is the correct thing to check.
-          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
-            echo "::error::Refusing to release: tagged commit $GITHUB_SHA is not an ancestor of main."
-            echo "::error::This is exactly the defect that produced the fabricated v0.5.0-v1.0.0 releases -- see S-3 in docs/SECURITY-ARCHITECTURE-GAP-ANALYSIS.md."
-            exit 1
-          fi
-          echo "OK: $GITHUB_SHA is an ancestor of main -- proceeding with release."
+          node scripts/release-check.mjs check --tag "$TAG" --ref "refs/tags/$TAG"
+          echo "sha=$(git rev-parse "refs/tags/$TAG^{commit}")" >> "$GITHUB_OUTPUT"
+
+      - name: every check run of the commit finished and succeeded
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ steps.sha.outputs.sha }}
+        run: |
+          # --paginate prints one JSON object per page; the check reads them all
+          gh api "repos/$REPO/commits/$SHA/check-runs?per_page=100" --paginate > "$RUNNER_TEMP/runs.json"
+          node scripts/release-check.mjs checks --json "$RUNNER_TEMP/runs.json" --ignore "verify the tag" --ignore "publish the release" --require "Unit Tests" --require "CI Gate"
+
+  release:
+    name: publish the release
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          ref: refs/tags/${{ needs.verify.outputs.tag }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "22"
       - name: Install packaging tools
         run: sudo apt-get update && sudo apt-get install -y zip
       - name: Validate addon
         run: node scripts/validate.js
-      - name: Check tag matches addon version
-        run: |
-          ADDON_VERSION="$(node -e "process.stdout.write(require('./addon.json').version)")"
-          TAG_VERSION="${GITHUB_REF_NAME#v}"
-          if [ "$ADDON_VERSION" != "$TAG_VERSION" ]; then
-            echo "addon.json version must match tag version"
-            exit 1
-          fi
       - name: Package addon
         run: bash scripts/package.sh
       - name: Generate SBOM
         run: |
           npm install --ignore-scripts || true
           npx @cyclonedx/cyclonedx-npm --output-file dist/sbom.json --output-format json 2>/dev/null || echo "SBOM generation skipped (no package.json or cyclonedx unavailable)"
-      - name: Create GitHub release
+      - name: Create or resume the GitHub release, then publish it
+        if: needs.verify.outputs.stage != 'alpha'
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ needs.verify.outputs.tag }}
+          STAGE: ${{ needs.verify.outputs.stage }}
+          VERIFIED_SHA: ${{ needs.verify.outputs.sha }}
         run: |
-          ADDON_NAME="$(node -e "process.stdout.write(require('./addon.json').name)")"
-          ADDON_VERSION="$(node -e "process.stdout.write(require('./addon.json').version)")"
-          PACKAGE_PATH="$(find dist -maxdepth 1 -type f -name '*.zip' | sort | head -n 1)"
-          CHECKSUM_PATH="${PACKAGE_PATH}.sha256"
-          SBOM_PATH="dist/sbom.json"
-          RELEASE_ARGS="$PACKAGE_PATH $CHECKSUM_PATH"
-          if [ -f "$SBOM_PATH" ]; then
-            RELEASE_ARGS="$RELEASE_ARGS $SBOM_PATH"
+          set -euo pipefail
+          # the tag must still be at the commit that was verified (the tag rulesets make this true; this makes it checked)
+          [ "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$VERIFIED_SHA" ] || { echo "::error::the tag moved after it was verified"; exit 1; }
+
+          # A draft is not found by `gh release view TAG`: list every release (drafts included) and look for the tag.
+          state=$(gh api "repos/$REPO/releases?per_page=100" --paginate --jq '.[] | select(.tag_name == env.TAG) | if .draft then "draft" else "published" end' | head -n 1)
+          if [ "$state" = published ]; then
+            echo "The release $TAG is already published: nothing to do (an immutable release cannot be changed)."
+            exit 0
+          elif [ "$state" = draft ]; then
+            echo "Resuming the draft release $TAG."
+          elif [ "$STAGE" = final ]; then
+            gh release create "$TAG" --repo "$REPO" --draft --verify-tag --title "$TAG" --notes "draft"
+          else
+            gh release create "$TAG" --repo "$REPO" --draft --verify-tag --prerelease --latest=false --title "$TAG" --notes "draft"
           fi
-          gh release create "$GITHUB_REF_NAME" $RELEASE_ARGS --title "$ADDON_NAME v$ADDON_VERSION" --notes "Addon package, SHA-256 checksum, and CycloneDX SBOM."
+          node scripts/release-check.mjs notes --tag "$TAG" --ref "refs/tags/$TAG" > "$RUNNER_TEMP/notes.md"
+          gh release edit "$TAG" --repo "$REPO" --notes-file "$RUNNER_TEMP/notes.md"
+
+          if [ "$STAGE" = final ]; then
+            # Promote, never rebuild: the assets of the accepted candidate are attached unchanged, the package checked against its recorded checksum.
+            rc=$(node scripts/release-check.mjs rc-for --tag "$TAG") || { echo "::error::no -rc.N tag on this commit"; exit 1; }
+            mkdir -p "$RUNNER_TEMP/assets"
+            gh release download "$rc" --repo "$REPO" --dir "$RUNNER_TEMP/assets"
+            # the recorded checksum names the file as dist/NAME: check it from the folder the file is in
+            (cd "$RUNNER_TEMP/assets" && sed 's# dist/# #' ./*.sha256 | sha256sum -c -)
+            gh release upload "$TAG" --repo "$REPO" --clobber "$RUNNER_TEMP"/assets/*
+            gh release edit "$TAG" --repo "$REPO" --draft=false --prerelease=false --latest
+          else
+            ADDON_NAME="$(node -e "process.stdout.write(require('./addon.json').name)")"
+            ADDON_VERSION="$(node -e "process.stdout.write(require('./addon.json').version)")"
+            PACKAGE_PATH="$(find dist -maxdepth 1 -type f -name '*.zip' | sort | head -n 1)"
+            files=("$PACKAGE_PATH" "${PACKAGE_PATH}.sha256")
+            [ -f dist/sbom.json ] && files+=(dist/sbom.json)
+            gh release upload "$TAG" --repo "$REPO" --clobber "${files[@]}"
+            gh release edit "$TAG" --repo "$REPO" --title "$ADDON_NAME v$ADDON_VERSION ($TAG)" --draft=false --prerelease --latest=false
+          fi
+          gh release view "$TAG" --repo "$REPO" --json tagName,isDraft,isPrerelease,url --jq '[.tagName, .isDraft, .isPrerelease, .url] | @tsv'
