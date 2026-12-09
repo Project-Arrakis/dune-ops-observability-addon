@@ -424,7 +424,7 @@ Do not include secrets, tokens, private server data, player personal data, or se
 
 ## License
 
-No license file is currently included. Add a license before accepting broad external code contributions.
+MIT. See [LICENSE](LICENSE).
 
 ## Development & Testing
 
