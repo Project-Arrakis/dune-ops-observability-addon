@@ -424,7 +424,7 @@ Do not include secrets, tokens, private server data, player personal data, or se
 
 ## Credits
 
-Dune Ops Observability is part of [Project Arrakis](https://github.com/Project-Arrakis), created and maintained by Dark Dante ([yacketrj](https://github.com/yacketrj)) with contributions from the community. Please credit Dark Dante (yacketrj - Project Arrakis) as the original developer when sharing or redistributing the project, and when you use any part of its code or tooling in your own project.
+Dune Ops Observability is part of [Project Arrakis](https://github.com/Project-Arrakis), created and maintained by Dark Dante ([yacketrj](https://github.com/yacketrj)) with contributions from the community. Please credit [Dark Dante (yacketrj - Project Arrakis)](https://github.com/yacketrj) as the original developer when sharing or redistributing the project, and when you use any part of its code or tooling in your own project.
 
 ## License
 
